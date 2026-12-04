@@ -19,7 +19,7 @@ microservice-chart:
     envSecret: {}
   image:
     repository: pagopapitncoreacr.azurecr.io/pagopawalletservice
-    tag: "2.19.0"
+    tag: "2.20.0"
     pullPolicy: Always
   livenessProbe:
     httpGet:
@@ -37,7 +37,7 @@ microservice-chart:
     periodSeconds: 10
   deployment:
     create: true
-    replicas: 5
+    replicas: 10
   terminationGracePeriodSeconds: 30
   strategy:
     type: "RollingUpdate"
@@ -73,8 +73,8 @@ microservice-chart:
       cpu: "900m"
   autoscaling:
     enable: true
-    minReplica: 5
-    maxReplica: 15
+    minReplica: 10
+    maxReplica: 20
     pollingInterval: 10 # seconds
     cooldownPeriod: 50 # seconds
     triggers:
@@ -146,7 +146,6 @@ microservice-chart:
     WALLET_MIGRATION_DEFAULT_APPLICATION_ID: "PAGOPA"
     WALLET_LOGO_MAPPING: >
       { VISA:'https://assets.cdn.platform.pagopa.it/creditcard/visa.png', MASTERCARD:'https://assets.cdn.platform.pagopa.it/creditcard/mastercard.png', DINERS:'https://assets.cdn.platform.pagopa.it/creditcard/diners.png', AMEX:'https://assets.cdn.platform.pagopa.it/creditcard/amex.png', UNKNOWN:'https://assets.cdn.platform.pagopa.it/creditcard/generic.png', PAYPAL:'https://assets.cdn.platform.pagopa.it/apm/paypal.png', MAESTRO: 'https://assets.cdn.platform.pagopa.it/creditcard/maestro.png', MC: 'https://assets.cdn.platform.pagopa.it/creditcard/mastercard.png' }
-
     WALLET_ONBOARDING_PAYPAL_PSP_LIST: "BCITITMM,SIGPITM1XXX,MOONITMMXXX,CIPBITMM"
     EXPIRATION_QUEUE_NAME: pagopa-p-itn-pay-wallet-expiration-queue
     EXPIRATION_QUEUE_TTL_SECONDS: "3600"

@@ -4744,25 +4744,31 @@ class WalletServiceTest {
 
     @ParameterizedTest
     @CsvSource(
-        "0, KO_RESPONSE_RECEIVED",
-        "3, KO_RESPONSE_RECEIVED",
-        "0, COMMUNICATION_ERROR",
-        "3, COMMUNICATION_ERROR")
-    fun `deactivate wallet contract should persist incremented retry count and log NPG error details`(
-        retryCount: Int,
-        errorType: WalletContractIdDeactivationErrorType
+        "null, KO_RESPONSE_RECEIVED, 1",
+        "0, KO_RESPONSE_RECEIVED, 1",
+        "3, KO_RESPONSE_RECEIVED, 4",
+        "0, COMMUNICATION_ERROR, 1",
+        "3, COMMUNICATION_ERROR, 4",
+        nullValues = ["null"])
+    fun `deactivate wallet contract should audit failure without updating the wallet`(
+        retryCount: Int?,
+        errorType: WalletContractIdDeactivationErrorType,
+        expectedAttemptNumber: Int
     ) {
         val wallet =
             walletDocumentCreatedStatus(PAYMENT_METHOD_ID_CARDS)
                 .copy(deactivationRetryCount = retryCount)
-        val updatedWallet = wallet.copy(deactivationRetryCount = retryCount + 1)
+        val httpErrorCode =
+            if (errorType == WalletContractIdDeactivationErrorType.COMMUNICATION_ERROR) 0 else 503
+        val npgErrorCode = if (httpErrorCode == 0) "" else "NPG_ERROR"
         given { walletRepository.findById(wallet.id) }.willReturn(Mono.just(wallet))
-        given { walletRepository.save(updatedWallet) }.willReturn(Mono.just(updatedWallet))
         given { npgClient.deactivateContract(any(), any(), anyOrNull()) }
             .willReturn(
                 Mono.just(
                     NpgClient.ContractDeactivationResult.Failure(
-                        errorType = errorType, httpErrorCode = 503, npgErrorCode = "NPG_ERROR")))
+                        errorType = errorType,
+                        httpErrorCode = httpErrorCode,
+                        npgErrorCode = npgErrorCode)))
 
         StepVerifier.create(walletService.deactivateWalletContract(WALLET_UUID))
             .expectNext(
@@ -4772,34 +4778,12 @@ class WalletServiceTest {
                         walletId = wallet.id,
                         contractId = requireNotNull(wallet.contractId),
                         errorType = errorType,
-                        httpErrorCode = 503,
-                        npgErrorCode = "NPG_ERROR",
-                        attemptNumber = retryCount + 1)))
+                        httpErrorCode = httpErrorCode,
+                        npgErrorCode = npgErrorCode,
+                        attemptNumber = expectedAttemptNumber)))
             .verifyComplete()
 
-        verify(walletRepository).save(updatedWallet)
-    }
-
-    @Test
-    fun `deactivate wallet contract should propagate failure saving retry count`() {
-        val wallet =
-            walletDocumentCreatedStatus(PAYMENT_METHOD_ID_CARDS).copy(deactivationRetryCount = 1)
-        val error = IllegalStateException("Cannot save wallet")
-        given(walletRepository.findById(wallet.id)).willReturn(Mono.just(wallet))
-        given(npgClient.deactivateContract(any(), any(), anyOrNull()))
-            .willReturn(
-                Mono.just(
-                    NpgClient.ContractDeactivationResult.Failure(
-                        WalletContractIdDeactivationErrorType.KO_RESPONSE_RECEIVED,
-                        500,
-                        "NPG_ERROR")))
-        given(walletRepository.save(wallet.copy(deactivationRetryCount = 2)))
-            .willReturn(Mono.error(error))
-
-        StepVerifier.create(walletService.deactivateWalletContract(WALLET_UUID))
-            .expectErrorMatches { it === error }
-            .verify()
-
-        verify(walletRepository).save(wallet.copy(deactivationRetryCount = 2))
+        verify(walletRepository).findById(wallet.id)
+        verifyNoMoreInteractions(walletRepository)
     }
 }

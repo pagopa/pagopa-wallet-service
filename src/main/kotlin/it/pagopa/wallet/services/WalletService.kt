@@ -1620,33 +1620,25 @@ class WalletService(
                         is PayPalDetails -> details.pspId
                         else -> null
                     }
-                npgClient.deactivateContract(wallet.contractId!!, wallet.id.value, pspId).flatMap {
+                npgClient.deactivateContract(wallet.contractId!!, wallet.id.value, pspId).map {
                     result ->
                     when (result) {
-                        is NpgClient.ContractDeactivationResult.Success -> {
-                            Mono.just(
-                                LoggedAction(
-                                    true,
-                                    WalletContractIdDeactivatedEvent(
-                                        walletId.value.toString(),
-                                        result.httpResponseCode.toString())))
-                        }
-                        is NpgClient.ContractDeactivationResult.Failure -> {
-                            val attemptNumber = (walletDocument.deactivationRetryCount ?: 0) + 1
-                            walletRepository
-                                .save(walletDocument.copy(deactivationRetryCount = attemptNumber))
-                                .map { savedWallet ->
-                                    LoggedAction(
-                                        false,
-                                        WalletContractIdDeactivationErrorEvent(
-                                            walletId.value.toString(),
-                                            savedWallet.contractId!!,
-                                            result.errorType,
-                                            result.httpErrorCode,
-                                            result.npgErrorCode,
-                                            savedWallet.deactivationRetryCount!!))
-                                }
-                        }
+                        is NpgClient.ContractDeactivationResult.Success ->
+                            LoggedAction(
+                                true,
+                                WalletContractIdDeactivatedEvent(
+                                    walletId.value.toString(), result.httpResponseCode.toString()))
+
+                        is NpgClient.ContractDeactivationResult.Failure ->
+                            LoggedAction(
+                                false,
+                                WalletContractIdDeactivationErrorEvent(
+                                    walletId.value.toString(),
+                                    walletDocument.contractId!!,
+                                    result.errorType,
+                                    result.httpErrorCode,
+                                    result.npgErrorCode,
+                                    (walletDocument.deactivationRetryCount ?: 0) + 1))
                     }
                 }
             }
